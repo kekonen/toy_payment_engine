@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package payments;
+
+message Transaction {
+    string tx_type = 1;
+    uint32 client = 2;
+    uint32 tx = 3;
+    optional string amount = 4;
+}
+
+message AccountState {
+    uint32 client = 1;
+    string available = 2;
+    string held = 3;
+    string total = 4;
+    bool locked = 5;
+}
+
+message ProcessResult {
+    repeated AccountState accounts = 1;
+    uint32 processed = 2;
+    uint32 errors = 3;
+}
+
+service PaymentsEngine {
+    // Client streams transactions, server returns final account states.
+    rpc ProcessTransactions(stream Transaction) returns (ProcessResult);
+}

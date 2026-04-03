@@ -1,0 +1,77 @@
+syntax = "proto3";
+
+package fraud_game;
+
+service FraudGame {
+    rpc RunTraffic(stream GameTransaction) returns (stream TrafficAck);
+    rpc PlayAnalyst(stream PlayerAction) returns (stream GameEvent);
+}
+
+message GameTransaction {
+    string tx_type = 1;
+    uint32 client = 2;
+    uint32 tx = 3;
+    optional string amount = 4;
+    bool is_fraudulent = 5;
+}
+
+message TrafficAck {
+    bool success = 1;
+}
+
+message PlayerAction {
+    oneof action {
+        uint32 dispute_tx = 1;
+        uint32 chargeback_tx = 2;
+        uint32 query_client = 3;
+    }
+}
+
+message GameEvent {
+    oneof event {
+        TransactionEvent transaction = 1;
+        FraudAlert alert = 2;
+        ScoreEvent score = 3;
+        ActionResult result = 4;
+        AccountInfo account = 5;
+        GameOverEvent game_over = 6;
+    }
+}
+
+message TransactionEvent {
+    string tx_type = 1;
+    uint32 client = 2;
+    uint32 tx = 3;
+    string amount = 4;
+}
+
+message FraudAlert {
+    string amount = 1;
+    uint32 seconds_remaining = 2;
+}
+
+message ScoreEvent {
+    int32 total_score = 1;
+    int32 delta = 2;
+    string reason = 3;
+}
+
+message ActionResult {
+    bool success = 1;
+    string message = 2;
+}
+
+message AccountInfo {
+    uint32 client = 1;
+    string available = 2;
+    string held = 3;
+    string total = 4;
+    bool locked = 5;
+}
+
+message GameOverEvent {
+    int32 final_score = 1;
+    uint32 caught = 2;
+    uint32 missed = 3;
+    uint32 false_positives = 4;
+}

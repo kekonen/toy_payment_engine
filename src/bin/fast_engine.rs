@@ -5,34 +5,23 @@
 //! - Flat [Account; 65536] array indexed by u16 client ID (no hashing)
 //! - FxHashMap for transaction storage (faster integer hashing)
 //! - Manual CSV parsing (no serde overhead)
-//! - Entire file read upfront + BufWriter output
+//! - Streaming BufReader input + BufWriter output
 
-use std::io::{self, BufWriter, Write};
+use std::fs::File;
+use std::io::{self, BufRead, BufReader, BufWriter, Write};
 use std::process;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
 const SCALE: i64 = 10_000;
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct Account {
     available: i64,
     held: i64,
     total: i64,
     locked: bool,
     exists: bool,
-}
-
-impl Default for Account {
-    fn default() -> Self {
-        Self {
-            available: 0,
-            held: 0,
-            total: 0,
-            locked: false,
-            exists: false,
-        }
-    }
 }
 
 struct StoredTx {
@@ -61,29 +50,31 @@ fn main() {
         process::exit(1);
     });
 
-    let data = std::fs::read(&path).unwrap_or_else(|e| {
-        eprintln!("failed to read {path}: {e}");
+    let file = File::open(&path).unwrap_or_else(|e| {
+        eprintln!("failed to open {path}: {e}");
         process::exit(1);
     });
+    let mut reader = BufReader::new(file);
 
     let mut accounts = vec![Account::default(); 65536];
     let mut transactions: FxHashMap<u32, StoredTx> = FxHashMap::default();
     let mut seen_tx: FxHashSet<u32> = FxHashSet::default();
 
     // Skip header line.
-    let start = find_byte(b'\n', &data).map(|p| p + 1).unwrap_or(data.len());
+    let mut line_buf = Vec::with_capacity(128);
+    let _ = reader.read_until(b'\n', &mut line_buf);
 
-    let mut pos = start;
-    while pos < data.len() {
-        let line_end = find_byte(b'\n', &data[pos..])
-            .map(|p| pos + p)
-            .unwrap_or(data.len());
-        let mut line = &data[pos..line_end];
+    while {
+        line_buf.clear();
+        reader.read_until(b'\n', &mut line_buf).unwrap_or(0) > 0
+    } {
+        let mut line = line_buf.as_slice();
+        if line.last() == Some(&b'\n') {
+            line = &line[..line.len() - 1];
+        }
         if line.last() == Some(&b'\r') {
             line = &line[..line.len() - 1];
         }
-        pos = line_end + 1;
-
         if line.is_empty() {
             continue;
         }
@@ -309,7 +300,7 @@ fn parse_u16(s: &[u8]) -> Option<u16> {
         n = n
             .checked_mul(10)?
             .checked_add((b.wrapping_sub(b'0')) as u32)?;
-        if b < b'0' || b > b'9' {
+        if !b.is_ascii_digit() {
             return None;
         }
     }
@@ -326,7 +317,7 @@ fn parse_u32(s: &[u8]) -> Option<u32> {
         n = n
             .checked_mul(10)?
             .checked_add((b.wrapping_sub(b'0')) as u64)?;
-        if b < b'0' || b > b'9' {
+        if !b.is_ascii_digit() {
             return None;
         }
     }
@@ -352,7 +343,7 @@ fn parse_amount(s: &[u8]) -> Option<i64> {
 
     let mut int_val: i64 = 0;
     for &b in int_part {
-        if b < b'0' || b > b'9' {
+        if !b.is_ascii_digit() {
             return None;
         }
         int_val = int_val.checked_mul(10)?.checked_add((b - b'0') as i64)?;
@@ -363,7 +354,7 @@ fn parse_amount(s: &[u8]) -> Option<i64> {
         if i >= 4 {
             break;
         }
-        if b < b'0' || b > b'9' {
+        if !b.is_ascii_digit() {
             return None;
         }
         frac_val = frac_val * 10 + (b - b'0') as i64;

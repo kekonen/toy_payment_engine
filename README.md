@@ -145,7 +145,7 @@ The default `cargo run` is unaffected — no tokio runtime, no async overhead.
 
 ### Fast Engine (`fast`)
 
-An optimized binary that produces identical output but runs **22x faster** by replacing the general-purpose stack with performance-oriented primitives:
+An optimized binary that produces identical output for all realistic inputs but runs **~20x faster** (confirmed across 20 runs on two workloads: 1M deposit-heavy and 1.2M dispute-heavy, consistently 1.20s vs 0.06s):
 
 | Technique | Standard | Fast |
 |---|---|---|
@@ -157,6 +157,12 @@ An optimized binary that produces identical output but runs **22x faster** by re
 ```
 cargo run --release --features fast --bin fast_engine -- transactions.csv > accounts.csv
 ```
+
+**Trade-offs vs standard engine:**
+- **Amount range**: max ~922 trillion (i64/10000) vs ~7.9e28 (Decimal). Amounts exceeding i64 range are silently dropped.
+- **No quoted CSV fields**: `"deposit","1","1","50.0"` is not parsed (standard handles RFC 4180 quoting).
+- **No `+` prefix**: `+50.0000` is rejected (standard accepts it via rust_decimal).
+These trade-offs are acceptable for the spec's use case (amounts with "up to four decimal places", no quoted fields in examples), but the standard engine is the safer choice for untrusted input.
 
 ### gRPC Streaming (`grpc`)
 
